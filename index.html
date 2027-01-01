@@ -19,12 +19,13 @@
 <script src="app.js" defer></script>
 </head>
 <body>
+<div id="top"></div>
 <main id="app"></main>
 <div id="dock">
+  <div id="toast" role="status" aria-live="polite"></div>
   <div id="timer" hidden></div>
   <nav id="tabs" aria-label="メニュー"></nav>
 </div>
-<div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden>
 </body>

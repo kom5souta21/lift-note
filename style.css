@@ -5,13 +5,17 @@
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; }
-html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+/* 画面全体は動かさず、main の中だけをスクロールさせる（下の欄を常に一番下に置くため） */
+html { height: 100%; overflow: hidden; background: var(--bg); -webkit-text-size-adjust: 100%; }
 body {
+  position: absolute; top: 0; left: 0; right: 0; height: var(--app-h, 100dvh); overflow: hidden;
+  display: flex; flex-direction: column;
   margin: 0; color: var(--ink); background: var(--bg); font-size: 16px; line-height: 1.5;
   font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
   -webkit-tap-highlight-color: transparent; overflow-wrap: anywhere;
 }
-main { max-width: 560px; margin: 0 auto; padding: calc(var(--top) + 12px) 16px calc(var(--bottom) + 170px); }
+#top { flex: none; height: var(--top); background: var(--bg); }
+main { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 24px max(16px, calc(50% - 264px)) 32px; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 24px; line-height: 1.3; }
 h2 { font-size: 15px; color: var(--sub); font-weight: 600; margin: 28px 0 10px; }
@@ -119,7 +123,7 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 .stack { display: grid; gap: 10px; }
 
 /* 下の固定部分 */
-#dock { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: var(--bottom); z-index: 5; }
+#dock { position: relative; flex: none; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: var(--bottom); z-index: 5; }
 #tabs { display: flex; max-width: 560px; margin: 0 auto; }
 #tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; color: var(--sub); text-decoration: none; font-size: 12px; font-weight: 600; }
 #tabs a[aria-current] { color: var(--accent); }
@@ -130,7 +134,7 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 #timer .icon-btn { width: 54px; font-size: 16px; background: var(--panel); }
 #timer.over { background: var(--accent); color: var(--on-accent); }
 #timer.over .icon-btn { background: rgb(0 0 0 / .14); }
-#toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--bottom) + 140px); display: flex; justify-content: center; pointer-events: none; z-index: 6; }
+#toast { position: absolute; left: 16px; right: 16px; bottom: calc(100% + 12px); display: flex; justify-content: center; pointer-events: none; z-index: 6; }
 #toast > div { background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 16px; font-weight: 600; display: flex; gap: 16px; align-items: center; pointer-events: auto; }
 #toast button { text-decoration: underline; min-height: 32px; }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; padding: 22px; width: min(360px, calc(100vw - 40px)); }

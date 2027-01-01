@@ -427,9 +427,9 @@ const PARENT = { ex: '', exercises: 'settings', edit: 'settings' };
 function render() {
   const [p = '', a, b] = route;
   const views = { '': viewToday, ex: () => viewExercise(a, b), history: viewHistory, growth: viewGrowth, body: viewBody, settings: viewSettings, exercises: viewExercises, edit: () => viewEdit(a) };
-  const y = scrollY;
+  const y = $('#app').scrollTop;
   $('#app').innerHTML = (Object.hasOwn(views, p) ? views[p] : viewToday)();
-  scrollTo(0, y);
+  $('#app').scrollTop = y;
   const cur = PARENT[p] ?? p;
   $('#tabs').innerHTML = TABS.map(([h, t, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${icon(i)}${t}</a>`).join('');
 }
@@ -439,7 +439,7 @@ function navigate() {
   if (!history.state) history.replaceState({ n: booted ? depth + 1 : 0 }, '');
   depth = history.state.n || 0; booted = true;
   route = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  draft = null; render(); scrollTo(0, 0);
+  draft = null; render(); $('#app').scrollTop = 0;
 }
 addEventListener('hashchange', navigate);
 function back(fallback) { if (depth > 0) history.back(); else go(fallback); }
@@ -667,10 +667,25 @@ $('#file').addEventListener('change', async e => {
   state = next; if (save()) toast('復元しました'); drawTimer(); render();
 });
 
+/* ---------- 画面の高さ ---------- */
+// iPhoneのホーム画面から開くと、表示領域の高さが上の時計欄の分だけ短く返ることがあり、
+// 下の欄が浮いてしまう。そのときは端末の画面の高さを使う
+function fit() {
+  const inset = $('#top').offsetHeight, tall = innerHeight > innerWidth;
+  const full = tall ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  const short = navigator.standalone === true && inset > 0 && full > innerHeight && full - innerHeight <= inset + 1;
+  if (short) document.documentElement.style.setProperty('--app-h', full + 'px');
+  else document.documentElement.style.removeProperty('--app-h');
+  if (!document.activeElement?.matches('input, textarea, select')) scrollTo(0, 0);
+}
+for (const t of ['resize', 'pageshow', 'orientationchange']) addEventListener(t, fit);
+document.addEventListener('focusout', () => setTimeout(fit, 100)); // キーボードを閉じた後のずれを戻す
+setTimeout(fit, 300);
+
 /* ---------- 起動 ---------- */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-  keepAwake(); tick();
+  fit(); keepAwake(); tick();
   const now = today();
   // 日付が変わり、3時間以上たってから開いたら今日の画面に移る（前日の日付に記録しないため）
   if (now !== lastToday && Date.now() - hiddenAt > 3 * 36e5) { day = picked = bodyDate = now; month = now.slice(0, 7); lastToday = now; go('#/'); }
@@ -680,4 +695,4 @@ let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (chart && ['growth', 'body'].includes(route[0])) render(); } });
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-drawTimer(); navigate(); tick();
+fit(); drawTimer(); navigate(); tick();
