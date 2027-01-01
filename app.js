@@ -2,6 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
+const VERSION = 4; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const TYPES = { weight: '重量×回数', bw: '自重（加重もできる）', cardio: '有酸素（分）' };
@@ -350,7 +351,8 @@ function viewSettings() {
     <button class="btn" data-act="backup">バックアップを書き出す</button><button class="btn" data-act="restore">バックアップから復元する</button>
     <button class="btn" data-act="csv">トレーニングをCSVで書き出す</button><button class="btn" data-act="csv-body">体重をCSVで書き出す</button></div>
   <p class="sub" style="margin-top:10px">最後のバックアップ：${s.backup ? ymd(s.backup) : 'まだありません'}<br>記録はこの端末の中だけにあります。アプリを消すと記録も消えるため、月1回ほど書き出しておくと安心です。</p>
-  <button class="btn danger wide" style="margin-top:24px" data-act="wipe">すべての記録を消す</button>`;
+  <button class="btn danger wide" style="margin-top:24px" data-act="wipe">すべての記録を消す</button>
+  <p class="sub" style="margin-top:20px;text-align:center">バージョン ${VERSION}</p>`;
 }
 
 function viewExercises() {
@@ -434,12 +436,16 @@ function render() {
   $('#tabs').innerHTML = TABS.map(([h, t, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${icon(i)}${t}</a>`).join('');
 }
 let depth = 0; // 画面をいくつ進んだか（ブラウザの履歴ごとに覚えておく）
+// 新しい版が届いたら読み込み直す。入力中の画面では待ち、ほかの画面に移ったときに切り替える
+let updated = false;
+const busy = () => ['ex', 'edit'].includes(route[0]) || $('#dialog').open || !!document.activeElement?.matches('input, textarea, select');
 let booted = false;
 function navigate() {
   if (!history.state) history.replaceState({ n: booted ? depth + 1 : 0 }, '');
   depth = history.state.n || 0; booted = true;
   route = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  draft = null; render(); $('#app').scrollTop = 0;
+  if (updated && !busy()) return location.reload();
+  draft = null; render(); $('#app').scrollTop = 0; fit();
 }
 addEventListener('hashchange', navigate);
 function back(fallback) { if (depth > 0) history.back(); else go(fallback); }
@@ -669,12 +675,12 @@ $('#file').addEventListener('change', async e => {
 
 /* ---------- 画面の高さ ---------- */
 // iPhoneのホーム画面から開くと、表示領域の高さが上の時計欄の分だけ短く返ることがあり、
-// 下の欄が浮いてしまう。そのときは端末の画面の高さを使う
+// 下の欄が浮いてしまう。ホーム画面から開いたときは、いつも端末の画面の高さを使う
 function fit() {
   const inset = $('#top').offsetHeight, tall = innerHeight > innerWidth;
   const full = tall ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  const short = navigator.standalone === true && inset > 0 && full > innerHeight && full - innerHeight <= inset + 1;
-  if (short) document.documentElement.style.setProperty('--app-h', full + 'px');
+  const whole = navigator.standalone === true && inset > 0 && Math.abs(full - innerHeight) <= inset + 1;
+  if (whole) document.documentElement.style.setProperty('--app-h', full + 'px');
   else document.documentElement.style.removeProperty('--app-h');
   if (!document.activeElement?.matches('input, textarea, select')) scrollTo(0, 0);
 }
@@ -694,5 +700,11 @@ addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = lo
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (chart && ['growth', 'body'].includes(route[0])) render(); } });
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; updated = true; if (!busy()) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
 fit(); drawTimer(); navigate(); tick();

@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; }
 /* 画面全体は動かさず、main の中だけをスクロールさせる（下の欄を常に一番下に置くため） */
-html { height: 100%; overflow: hidden; background: var(--bg); -webkit-text-size-adjust: 100%; }
+html { height: var(--app-h, 100%); overflow: hidden; background: var(--bg); -webkit-text-size-adjust: 100%; }
 body {
   position: absolute; top: 0; left: 0; right: 0; height: var(--app-h, 100dvh); overflow: hidden;
   display: flex; flex-direction: column;
