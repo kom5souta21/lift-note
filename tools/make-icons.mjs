@@ -1,25 +1,28 @@
-// アイコン（正面から見たプレート）をPNGで書き出す
-import { deflateSync, crc32 } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
-const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-// 半径（画像の幅に対する割合）と色。外側から塗り重ねる
-const rings = [[.40, '#f6c624'], [.335, '#c79a0c'], [.315, '#f6c624'], [.185, '#111214'], [.165, '#c9ccd0'], [.075, '#111214']];
-const chunk = (t, d) => {
-  const b = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), c = Buffer.alloc(4);
-  l.writeUInt32BE(d.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([l, b, c]);
-};
-for (const n of [180, 192, 512]) {
-  const raw = Buffer.alloc((n * 3 + 1) * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let c = hex('#111214');
-    const d = Math.hypot(x + .5 - n / 2, y + .5 - n / 2);
-    for (const [r, h] of rings) {
-      const a = Math.max(0, Math.min(1, r * n - d + .5)), k = hex(h);
-      c = c.map((v, i) => v + (k[i] - v) * a);
-    }
-    c.forEach((v, i) => { raw[y * (n * 3 + 1) + 1 + x * 3 + i] = Math.round(v); });
-  }
-  const h = Buffer.alloc(13); h.writeUInt32BE(n, 0); h.writeUInt32BE(n, 4); h[8] = 8; h[9] = 2;
-  writeFileSync(new URL(`../icons/icon-${n}.png`, import.meta.url), Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]));
+// icons/icon.svg をPNGに書き出す（ChromeかEdgeが必要）
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => existsSync(f));
+const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=9378', `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'icon-'))}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+setTimeout(() => { console.error('時間切れ'); chrome.kill(); process.exit(1); }, 30000).unref();
+let tab;
+while (!tab) {
+  await new Promise(r => setTimeout(r, 200));
+  tab = await fetch('http://127.0.0.1:9378/json').then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => {});
 }
+const ws = new WebSocket(tab.webSocketDebuggerUrl), wait = {}; let n = 0;
+await new Promise(r => { ws.onopen = r; });
+ws.onmessage = e => { const m = JSON.parse(e.data); wait[m.id]?.(m.result); };
+const send = (method, params = {}) => new Promise(r => { wait[++n] = r; ws.send(JSON.stringify({ id: n, method, params })); });
+const svg = readFileSync(new URL('../icons/icon.svg', import.meta.url), 'utf8');
+const { frameTree } = await send('Page.getFrameTree');
+await send('Page.setDocumentContent', { frameId: frameTree.frame.id, html: `<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>${svg}` });
+for (const size of [180, 192, 512]) {
+  await send('Emulation.setDeviceMetricsOverride', { width: size, height: size, deviceScaleFactor: 1, mobile: false });
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(new URL(`../icons/icon-${size}.png`, import.meta.url), Buffer.from(data, 'base64'));
+}
+await send('Browser.close');
+process.exit();

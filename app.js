@@ -1,5 +1,5 @@
 'use strict';
-/* リフト帳：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
+/* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
@@ -622,13 +622,13 @@ const ACT = {
   },
   backup: async () => {
     const before = state.settings.backup; state.settings.backup = today();
-    const done = await saveFile(`リフト帳_バックアップ_${today()}.json`, JSON.stringify({ ...state, timer: null }), 'application/json');
+    const done = await saveFile(`ストレングス_バックアップ_${today()}.json`, JSON.stringify({ ...state, timer: null }), 'application/json');
     if (!done) state.settings.backup = before;
     save(); render();
   },
   restore: () => $('#file').click(),
-  csv: () => saveFile(`リフト帳_トレーニング_${today()}.csv`, trainingCsv(), 'text/csv'),
-  'csv-body': () => saveFile(`リフト帳_体重_${today()}.csv`, csv([['日付', '体重(kg)'], ...state.body.map(b => [b.date, b.kg])]), 'text/csv'),
+  csv: () => saveFile(`ストレングス_トレーニング_${today()}.csv`, trainingCsv(), 'text/csv'),
+  'csv-body': () => saveFile(`ストレングス_体重_${today()}.csv`, csv([['日付', '体重(kg)'], ...state.body.map(b => [b.date, b.kg])]), 'text/csv'),
   wipe: async () => {
     if (!await ask({ title: 'すべての記録を消しますか？', body: 'トレーニング・体重・追加した種目・設定がすべて消え、元に戻せません。先にバックアップを書き出すことをおすすめします。', ok: 'すべて消す', danger: true })) return;
     state = defaults(); save(); drawTimer(); keepAwake(); render(); toast('すべて消しました');
@@ -662,7 +662,7 @@ $('#file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   let next;
-  try { next = normalize(JSON.parse(await f.text())); } catch { return ask({ title: '復元できませんでした', body: 'リフト帳で書き出したバックアップ（.json）を選んでください。', ok: '閉じる', cancel: null }); }
+  try { next = normalize(JSON.parse(await f.text())); } catch { return ask({ title: '復元できませんでした', body: 'ストレングスで書き出したバックアップ（.json）を選んでください。', ok: '閉じる', cancel: null }); }
   if (!await ask({ title: 'このバックアップに置き換えますか？', body: `トレーニング${next.logs.length}件と体重${next.body.length}件が入っています。今この端末にあるトレーニング${state.logs.length}件と体重${state.body.length}件は消えます。`, ok: '置き換える' })) return;
   state = next; if (save()) toast('復元しました'); drawTimer(); render();
 });

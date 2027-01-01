@@ -1,5 +1,5 @@
 // ファイルを直したら VERSION を変える（変えないとスマホ側が更新されない）
-const VERSION = 'lift-note-1';
+const VERSION = 'lift-note-2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

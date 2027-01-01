@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fff"/>
+  <g transform="rotate(-18 256 256)" fill="#fff" stroke="#111214" stroke-width="17" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 奥（右）から手前（左）へ重ねる -->
+    <path d="M400 238h22a10 18 0 0 1 0 36h-22z"/>
+    <path d="M366 190h30a27 66 0 0 1 0 132h-30z"/>
+    <path d="M318 150h34a42 106 0 0 1 0 212h-34z"/>
+    <ellipse cx="318" cy="256" rx="42" ry="106"/>
+    <path d="M180 236h138a11 20 0 0 1 0 40H180z"/>
+    <path d="M146 150h34a42 106 0 0 1 0 212h-34z"/>
+    <ellipse cx="146" cy="256" rx="42" ry="106"/>
+    <path d="M110 190h32a27 66 0 0 1 0 132h-32z"/>
+    <ellipse cx="110" cy="256" rx="27" ry="66"/>
+    <path d="M110 238H82a18 18 0 0 0 0 36h28a10 18 0 0 0 0-36z"/>
+  </g>
+</svg>
