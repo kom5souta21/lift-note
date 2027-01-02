@@ -2,7 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 11; // sw.js の VERSION と同じ数字にする
+const VERSION = 12; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
@@ -189,7 +189,6 @@ function touchLog(ex, date) {
 const sweep = () => { state.logs = state.logs.filter(l => filled(l) || l.memo.trim()); };
 
 // 生活の記録。就寝は「その日の朝までの眠り」として、起きた日の記録に入れる
-const bodyOn = date => state.body.find(b => b.date === date);
 const lifeOn = date => state.life.find(x => x.date === date);
 function setLife(date, change) {
   let x = lifeOn(date);
@@ -237,7 +236,7 @@ function plateView(ex, w) {
 
 /* ---------- 画面の状態 ---------- */
 let day = today(), filter = 'home', month = today().slice(0, 7), picked = today();
-let grow = { ex: null, metric: null, span: 90 }, lifeDay = today(), lifeSpan = 90, lifeChart = 'kg', snackOpen = ''; // snackOpen：「＋ 間食」で開いた欄（日付と場所）
+let grow = { ex: null, metric: null, span: 90 }, bodySpan = 90, bodyDate = today(), lifeDay = today(), lifeSpan = 90, snackOpen = ''; // snackOpen：「＋ 間食」で開いた欄（日付と場所）
 let draft = null, route = [], chart = null, lastToday = today(), hiddenAt = 0;
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -374,30 +373,38 @@ function viewGrowth() {
   <h2>記録の一覧</h2><div class="list">${logs.slice(-30).reverse().map(l => `<button class="item" data-act="open" data-ex="${ex.id}" data-date="${l.date}"><span class="grow">${ymd(l.date)}</span><span class="num val">${f(l) ? show(f(l), unit) + unit : '－'}</span></button>`).join('')}</div>`;
 }
 
+function viewBody() {
+  const sel = inSpan(state.body.map(b => ({ date: b.date, v: b.kg })), bodySpan), cur = state.body.find(b => b.date === bodyDate);
+  return `<div class="head"><h1>体重</h1></div>
+  <div class="panel"><div class="row"><input class="text grow" type="date" data-in="body-date" max="${today()}" value="${bodyDate}" aria-label="日付" style="background:var(--raise)">
+    <input class="text num" id="body-kg" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="${state.body.length ? fmt(state.body.at(-1).kg) : '60.0'}" value="${cur ? fmt(cur.kg) : ''}" aria-label="体重kg" style="width:96px;background:var(--raise);text-align:right;font-size:20px"><span>kg</span></div>
+    <button class="btn main wide" style="margin-top:12px" data-act="save-body">${cur ? '更新する' : '記録する'}</button></div>
+  ${state.body.length ? `<div style="height:14px"></div>${chartView(sel, '体重', 'kg')}${segs('body-span', SPANS, bodySpan)}
+  <h2>記録の一覧</h2><div class="list">${state.body.slice(-60).reverse().map(b => `<div class="item"><span class="grow">${ymd(b.date)}</span><span class="val num">${fmt(b.kg)}kg</span><button class="icon-btn" data-act="del-body" data-d="${b.date}" aria-label="${ymd(b.date)}の体重を削除">${ICON.close}</button></div>`).join('')}</div>`
+    : '<p class="empty">体重を記録すると、成長の画面で体重比も見られます。</p>'}`;
+}
+
 function lifeCard(date) {
-  const x = lifeOn(date), kg = bodyOn(date)?.kg, edit = date <= today() ? `<button class="btn wide" style="margin-top:12px" data-act="life-on">体重・睡眠・食事を${x || kg ? '編集' : '記録'}</button>` : '';
-  if (!x && !kg) return edit;
-  const rows = [kg ? ['体重', `${fmt(kg)}kg`] : null, x?.bed || x?.wake ? ['睡眠', `${x.bed || '－'} → ${x.wake || '－'}${sleepMin(x) ? `（${sleepText(x)}）` : ''}`] : null, ...Object.entries(MEALS).map(([k, t]) => (x?.food[k].trim() ? [t, x.food[k].trim()] : null))].filter(Boolean);
-  return `<h2>生活</h2><dl class="panel life">${rows.map(([t, v]) => `<dt>${t}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${edit}`;
+  const x = lifeOn(date), edit = date <= today() ? `<button class="btn wide" style="margin-top:12px" data-act="life-on">睡眠・食事を${x ? '編集' : '記録'}</button>` : '';
+  if (!x) return edit;
+  const rows = [x.bed || x.wake ? ['睡眠', `${x.bed || '－'} → ${x.wake || '－'}${sleepMin(x) ? `（${sleepText(x)}）` : ''}`] : null, ...Object.entries(MEALS).map(([k, t]) => (x.food[k].trim() ? [t, x.food[k].trim()] : null))].filter(Boolean);
+  return `<h2>睡眠・食事</h2><dl class="panel life">${rows.map(([t, v]) => `<dt>${t}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${edit}`;
 }
 
 function viewLife() {
-  const x = lifeOn(lifeDay), isToday = lifeDay === today(), kg = bodyOn(lifeDay)?.kg, last = state.body.filter(b => b.date < lifeDay).at(-1)?.kg, byKg = lifeChart === 'kg';
-  const sel = inSpan(byKg ? state.body.map(b => ({ date: b.date, v: b.kg })) : state.life.map(l => ({ date: l.date, v: sleepMin(l) / 60 })).filter(p => p.v > 0), lifeSpan);
+  const x = lifeOn(lifeDay), isToday = lifeDay === today();
+  const pts = state.life.map(l => ({ date: l.date, v: sleepMin(l) / 60 })).filter(p => p.v > 0), sel = inSpan(pts, lifeSpan);
   const time = (k, t) => `<label><span class="sub">${t}</span><input class="text num" type="time" data-in="life-time" data-k="${k}" value="${x?.[k] || ''}"></label>`;
   return `<div class="head"><div class="grow"><p class="sub">${isToday ? '今日の生活' : ago(lifeDay, today())}</p><h1 class="date-big num">${md(lifeDay)} ${DOW[toDate(lifeDay).getDay()]}</h1></div>
     ${isToday ? '' : '<button class="chip" data-act="life-day" data-n="0">今日へ</button>'}
     <button class="icon-btn" data-act="life-day" data-n="-1" aria-label="前の日">${ICON.left}</button><button class="icon-btn" data-act="life-day" data-n="1" aria-label="次の日" ${isToday ? 'disabled' : ''}>${ICON.right}</button></div>
-  <label class="panel row weigh"><span class="grow">体重</span><input class="text num" id="body-kg" data-in="body-kg" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="${last ? fmt(last) : '60.0'}" value="${kg ? fmt(kg) : ''}"><span>kg</span></label>
-  <h2>睡眠</h2><div class="panel">
+  <h2 style="margin-top:0">睡眠</h2><div class="panel">
     <div class="times">${time('bed', '就寝（前の晩）')}${time('wake', '起床')}</div>
     <p style="margin-top:12px"><span class="sub">睡眠時間</span> <b class="num" id="sleep">${sleepText(x)}</b></p></div>
   <h2>食べたもの</h2><div class="panel meals">${Object.entries(MEALS).map(([k, t]) => SNACKS[k] && !x?.food[k] && !snackOpen.includes(lifeDay + k + ' ') ? `<button class="add-snack" data-act="snack" data-k="${k}" aria-label="${SNACKS[k]}に間食の欄を追加">＋ 間食</button>` : `<label class="meal"><span class="sub">${t}</span><textarea rows="1" maxlength="1000" data-in="food" data-k="${k}"${SNACKS[k] ? ` aria-label="間食（${SNACKS[k]}）"` : ''}>${esc(x?.food[k])}</textarea></label>`).join('')}</div>
   <button class="btn main wide" style="margin-top:14px" data-act="save-life">登録する</button>
-  <h2>推移</h2>${segs('life-chart', [['kg', '体重'], ['sleep', '睡眠時間']], lifeChart)}<div style="height:10px"></div>
-  ${byKg ? chartView(sel, '体重', 'kg') : chartView(sel, '睡眠時間', '時間')}${segs('life-span', SPANS, lifeSpan)}
-  ${!byKg && sel.length ? `<p class="sub">この期間の平均 ${hm(Math.round(sel.reduce((a, p) => a + p.v, 0) / sel.length * 60))}（${sel.length}日分）</p>` : ''}
-  ${byKg && state.body.length ? `<h2>体重の一覧</h2><div class="list">${state.body.slice(-60).reverse().map(b => `<div class="item"><span class="grow">${ymd(b.date)}</span><span class="val num">${fmt(b.kg)}kg</span><button class="icon-btn" data-act="del-body" data-d="${b.date}" aria-label="${ymd(b.date)}の体重を削除">${ICON.close}</button></div>`).join('')}</div>` : ''}`;
+  <h2>睡眠時間の推移</h2>${chartView(sel, '睡眠時間', '時間')}${segs('life-span', SPANS, lifeSpan)}
+  ${sel.length ? `<p class="sub">この期間の平均 ${hm(Math.round(sel.reduce((a, p) => a + p.v, 0) / sel.length * 60))}（${sel.length}日分）</p>` : ''}`;
 }
 const fitText = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }; // 書いた量に合わせて欄を伸ばす
 
@@ -491,13 +498,14 @@ const TABS = [
   ['', '記録', '<path d="M3 12h18M6 7v10M18 7v10M9 9v6M15 9v6"/>'],
   ['history', '履歴', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
   ['growth', '成長', '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'],
+  ['body', '体重', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10a5.5 5.5 0 018 0M12 11l1.5-2"/>'],
   ['life', '生活', '<path d="M4 11l8-7 8 7v8a1 1 0 01-1 1H5a1 1 0 01-1-1zM10 20v-6h4v6"/>'],
   ['settings', '設定', '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'],
 ];
-const PARENT = { body: 'life', ex: '', exercises: 'settings', edit: 'settings' };
+const PARENT = { ex: '', exercises: 'settings', edit: 'settings' };
 function render() {
   const [p = '', a, b] = route;
-  const views = { '': viewToday, ex: () => viewExercise(a, b), history: viewHistory, growth: viewGrowth, body: viewLife, life: viewLife, settings: viewSettings, exercises: viewExercises, edit: () => viewEdit(a) };
+  const views = { '': viewToday, ex: () => viewExercise(a, b), history: viewHistory, growth: viewGrowth, body: viewBody, life: viewLife, settings: viewSettings, exercises: viewExercises, edit: () => viewEdit(a) };
   const y = $('#app').scrollTop;
   $('#app').innerHTML = (Object.hasOwn(views, p) ? views[p] : viewToday)();
   document.querySelectorAll('.meal textarea').forEach(fitText);
@@ -674,18 +682,17 @@ const ACT = {
   'life-day': d => { lifeDay = +d.n ? addDays(lifeDay, +d.n) : today(); if (lifeDay > today()) lifeDay = today(); render(); },
   snack: d => { snackOpen += lifeDay + d.k + ' '; render(); $(`textarea[data-k="${d.k}"]`).focus(); },
   // 書いた内容は入力のたびに保存している。ここでは保存できたことを確かめて知らせる
-  'save-life': () => {
-    document.activeElement?.blur();
-    const v = $('#body-kg').value.trim();
-    if (v && num(v, 20, 400) == null) return toast('体重を20〜400の数字で入れてください');
-    if (!lifeOn(lifeDay) && !bodyOn(lifeDay)) return toast('まだ何も入っていません');
-    const ok = save(); render(); if (ok) toast(`${md(lifeDay)}の生活を登録しました`);
-  },
-  'life-chart': d => { lifeChart = d.v; render(); },
+  'save-life': () => { document.activeElement?.blur(); if (!lifeOn(lifeDay)) return toast('まだ何も入っていません'); if (save()) toast(`${md(lifeDay)}の生活を登録しました`); },
   'life-span': d => { lifeSpan = +d.v; render(); },
   'life-on': () => { lifeDay = picked; go('#/life'); },
   'add-on': () => { day = picked; go('#/'); },
-  metric: d => { grow.metric = d.v; render(); }, span: d => { grow.span = +d.v; render(); },
+  metric: d => { grow.metric = d.v; render(); }, span: d => { grow.span = +d.v; render(); }, 'body-span': d => { bodySpan = +d.v; render(); },
+  'save-body': () => {
+    const kg = num($('#body-kg').value, 20, 400);
+    if (kg == null) return toast('体重を20〜400の数字で入れてください');
+    state.body = [...state.body.filter(b => b.date !== bodyDate), { date: bodyDate, kg: Math.round(kg * 10) / 10 }].sort(byDate);
+    const ok = save(); render(); if (ok) toast('記録しました');
+  },
   'del-body': d => undoable('体重を削除しました', () => { state.body = state.body.filter(b => b.date !== d.d); }),
   plate: d => { const s = state.settings, p = +d.p; s.plates = PLATES.filter(x => (x === p ? !s.plates.includes(x) : s.plates.includes(x))); save(); render(); },
   move: d => { const a = state.exercises, i = a.findIndex(e => e.id === d.ex), j = i + +d.n; if (a[j]?.home !== a[i].home) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
@@ -738,13 +745,7 @@ const INPUT = {
   autoRest: el => { state.settings.autoRest = el.checked; save(); },
   sound: el => { state.settings.sound = el.checked; save(); },
   'grow-ex': el => { grow.ex = el.value; render(); },
-  'body-kg': el => { // 空にしたらその日の体重を消す。数字として読めない途中の値では変えない
-    const v = el.value.trim(), kg = v ? num(v, 20, 400) : 0;
-    if (kg == null) return;
-    state.body = state.body.filter(b => b.date !== lifeDay);
-    if (kg) state.body = [...state.body, { date: lifeDay, kg: Math.round(kg * 10) / 10 }].sort(byDate);
-    save();
-  },
+  'body-date': el => { if (isDay(el.value) && el.value <= today()) { bodyDate = el.value; const c = state.body.find(b => b.date === bodyDate); $('#body-kg').value = c ? fmt(c.kg) : ''; $('[data-act="save-body"]').textContent = c ? '更新する' : '記録する'; } },
   'f-type': el => { document.querySelectorAll('[data-for]').forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(el.value); }); INPUT['f-gear'](); },
   'f-gear': () => { $('#f-smith-row').hidden = $('#f-type').value !== 'weight' || !$('#f-gear').value.startsWith('smith'); },
 };
@@ -786,7 +787,7 @@ document.addEventListener('visibilitychange', () => {
   fit(); keepAwake(); tick();
   const now = today();
   // 日付が変わり、3時間以上たってから開いたら今日の画面に移る（前日の日付に記録しないため）
-  if (now !== lastToday && Date.now() - hiddenAt > 3 * 36e5) { day = picked = lifeDay = now; month = now.slice(0, 7); lastToday = now; go('#/'); }
+  if (now !== lastToday && Date.now() - hiddenAt > 3 * 36e5) { day = picked = bodyDate = lifeDay = now; month = now.slice(0, 7); lastToday = now; go('#/'); }
 });
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = load(); drawTimer(); render(); } });
 let lastW = innerWidth;
