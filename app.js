@@ -2,9 +2,10 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 5; // sw.js の VERSION と同じ数字にする
+const VERSION = 6; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
+const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
 const TYPES = { weight: '重量×回数', bw: '自重（加重もできる）', cardio: '有酸素（分）' };
 // 器具：[名前, バーの重さ]。プレートの図は PLATED の器具だけに出す
 const GEARS = { bar: ['シャフト', 20], ez: ['EZバー', 10], cable: ['ケーブル', 0], smith: ['スミスマシン', 0], db: ['ダンベル', 0], other: ['マシン・その他', 0] };
@@ -50,11 +51,19 @@ const ICON = {
 // 器具の設定がなかった頃（バージョン4まで）のデータに、器具を割り当てる
 const OLD_GEAR = { dbpress: 'db', bulgarian: 'db', side: 'db', curl: 'db', lat: 'cable', pushdown: 'cable' };
 const gearOf = e => (e.type !== 'weight' ? '' : Object.hasOwn(GEARS, e.gear ?? '') ? e.gear : e.bar === 10 ? 'ez' : e.bar ? 'bar' : Object.hasOwn(OLD_GEAR, e.id) ? OLD_GEAR[e.id] : 'other');
+// 「よく使う」の種目をいつも先頭にまとめる（それぞれの中の並び順は変えない）
+const homeFirst = l => [...l.filter(e => e.home), ...l.filter(e => !e.home)];
+function setHome(ex, on) { // 入れた種目は一番上へ。外した種目は「よく使う」のすぐ下へ
+  if (ex.home === on) return;
+  ex.home = on;
+  const rest = state.exercises.filter(e => e !== ex);
+  state.exercises = homeFirst([ex, ...rest]);
+}
 function defaults() {
   const ex = (id, name, part, o = {}) => { const e = { id, name, part, type: 'weight', bar: 0, step: 2.5, home: false, ...o }; return { ...e, gear: gearOf(e) }; };
   return {
     v: 1,
-    exercises: [
+    exercises: homeFirst([
       ex('bench', 'ベンチプレス', '胸', { bar: 20, home: true }),
       ex('incline', 'インクラインベンチプレス', '胸', { bar: 20 }),
       ex('dbpress', 'ダンベルプレス', '胸', { step: 2, home: true }),
@@ -77,7 +86,7 @@ function defaults() {
       ex('run', 'ランニング', '有酸素', { type: 'cardio', home: true }),
       ex('walk', 'ウォーキング', '有酸素', { type: 'cardio' }),
       ex('bike', 'バイク', '有酸素', { type: 'cardio' }),
-    ],
+    ]),
     logs: [], body: [],
     settings: { rest: 120, autoRest: true, sound: true, plates: [20, 15, 10, 5, 2.5, 1.25], backup: null },
     timer: null,
@@ -110,7 +119,7 @@ function normalize(raw) {
   }
   const s = raw.settings || {}, t = raw.timer;
   return {
-    v: 1, exercises, logs: [...seen.values()].sort(byDate), body: [...body.values()].sort(byDate),
+    v: 1, exercises: homeFirst(exercises), logs: [...seen.values()].sort(byDate), body: [...body.values()].sort(byDate),
     settings: {
       rest: num(s.rest, 10, 900) ?? 120, autoRest: s.autoRest !== false, sound: s.sound !== false,
       plates: Array.isArray(s.plates) ? PLATES.filter(p => s.plates.includes(p)) : d.settings.plates,
@@ -151,6 +160,7 @@ const topSet = l => l.sets.reduce((a, s) => (!a || s.w > a.w || (s.w === a.w && 
 const maxBy = (arr, f) => arr.reduce((a, x) => Math.max(a, f(x)), 0);
 const weightOn = date => state.body.filter(b => b.date <= date).at(-1)?.kg;
 const gearText = ex => (ex.gear ? GEARS[ex.gear][0] + (ex.bar ? ` ${fmt(ex.bar)}kg` : '') : '');
+const partTag = ex => `<span class="part" style="background:${PART_COLOR[ex.part]}">${ex.part}</span>`;
 const fullName = ex => ex.name + (ex.gear && ex.gear !== 'other' ? `（${GEARS[ex.gear][0]}）` : '');
 const setText = (ex, s) => (ex.type === 'bw' ? (s.w ? `+${fmt(s.w)}kg×${s.r}` : `${s.r}回`) : `${fmt(s.w)}kg×${s.r}`);
 const logText = (ex, l) => (ex.type === 'cardio' ? `${fmt(l.min)}分${l.km ? ` ${fmt(l.km)}km` : ''}` : l.sets.length ? setText(ex, topSet(l)) : 'メモ');
@@ -223,7 +233,7 @@ function viewToday() {
   <div class="chips" role="group" aria-label="種目の絞り込み">${['home', ...PARTS].map(p => `<button class="chip" data-act="filter" data-p="${p}" aria-pressed="${filter === p}">${p === 'home' ? 'よく使う' : p}</button>`).join('')}</div>
   ${shown.length ? `<div class="list">${shown.map(e => {
     const p = prevOf(e.id, day);
-    return `<button class="item" data-act="open" data-ex="${e.id}" data-date="${day}"><span class="grow"><span class="name">${esc(e.name)}</span>${e.gear ? `<br><span class="sub">${GEARS[e.gear][0]}</span>` : ''}</span>
+    return `<button class="item" data-act="open" data-ex="${e.id}" data-date="${day}">${partTag(e)}<span class="grow"><span class="name">${esc(e.name)}</span>${e.gear ? `<br><span class="sub">${GEARS[e.gear][0]}</span>` : ''}</span>
       <span class="val num">${p ? `${logText(e, p)}<small>${ago(p.date, day)}</small>` : '<small>記録なし</small>'}</span></button>`;
   }).join('')}</div>` : `<p class="empty">${filter === 'home' ? '残りの種目はありません。部位を選ぶと、ほかの種目も出ます。' : 'この部位の種目はありません。'}</p>`}
   <button class="btn wide" style="margin-top:14px" data-act="edit-ex" data-ex="new">種目を追加</button>`;
@@ -231,7 +241,7 @@ function viewToday() {
 function logRow(l, date) {
   const ex = exOf(l.ex);
   const note = ex.type === 'cardio' ? '' : l.sets.length ? `${l.sets.length}セット` : '';
-  return `<button class="item done" data-act="open" data-ex="${ex.id}" data-date="${date}"><span class="grow"><span class="name">${esc(ex.name)}</span>${ex.gear ? `<br><span class="sub">${GEARS[ex.gear][0]}</span>` : ''}${l.memo.trim() ? `<br><span class="sub">${esc(l.memo.trim().slice(0, 60))}</span>` : ''}</span>
+  return `<button class="item done" data-act="open" data-ex="${ex.id}" data-date="${date}">${partTag(ex)}<span class="grow"><span class="name">${esc(ex.name)}</span>${ex.gear ? `<br><span class="sub">${GEARS[ex.gear][0]}</span>` : ''}${l.memo.trim() ? `<br><span class="sub">${esc(l.memo.trim().slice(0, 60))}</span>` : ''}</span>
     <span class="val num">${logText(ex, l)}${note ? `<small>${note}</small>` : ''}</span></button>`;
 }
 
@@ -330,7 +340,7 @@ function viewGrowth() {
   ${segs('span', SPANS, grow.span)}
   ${best ? `<div class="facts"><div class="panel"><p class="sub">${label}のベスト</p><p class="big num">${show(best.v, unit)}${unit}</p><p class="sub">${ymd(best.date)}</p></div>
   <div class="panel"><p class="sub">${ratio ? '体重比' : '記録した日数'}</p><p class="big num">${ratio ? `${(best.v / ratio).toFixed(2)}倍` : `${logs.length}日`}</p>${ratio ? `<p class="sub">体重 ${fmt(ratio)}kg</p>` : ''}</div></div>` : ''}
-  ${grow.metric === 'rm' ? '<p class="sub" style="margin-top:12px">推定1RMは、12回以下のセットからオコナー式で計算した目安です。</p>' : ''}
+  ${grow.metric === 'rm' ? '<p class="sub fine">推定1RMは、12回以下のセットからオコナー式で計算した目安です。</p>' : ''}
   <h2>記録の一覧</h2><div class="list">${logs.slice(-30).reverse().map(l => `<button class="item" data-act="open" data-ex="${ex.id}" data-date="${l.date}"><span class="grow">${ymd(l.date)}</span><span class="num val">${f(l) ? show(f(l), unit) + unit : '－'}</span></button>`).join('')}</div>`;
 }
 
@@ -365,11 +375,11 @@ function viewSettings() {
 
 function viewExercises() {
   return `<div class="head sub-page"><button class="icon-btn" data-act="back" aria-label="戻る">${ICON.left}</button><h1>種目の編集</h1></div>
-  <p class="sub" style="margin-bottom:12px">チェックした種目が「よく使う」に出ます。</p>
+  <p class="sub" style="margin-bottom:12px">チェックした種目は「よく使う」に入り、一番上に移ります。</p>
   <div class="list">${state.exercises.map((e, i) => `<div class="item" style="padding-right:4px;gap:4px"><input type="checkbox" class="check" data-in="home" data-ex="${e.id}" ${e.home ? 'checked' : ''} aria-label="${esc(e.name)}をよく使うに出す">
     <button class="grow" style="text-align:left;padding:8px" data-act="edit-ex" data-ex="${e.id}"><span class="name">${esc(e.name)}</span><br><span class="sub">${e.part}${e.gear ? `・${gearText(e)}` : ''}</span></button>
-    <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="-1" aria-label="${esc(e.name)}を上へ" ${i ? '' : 'disabled'}>${ICON.up}</button>
-    <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="1" aria-label="${esc(e.name)}を下へ" ${i < state.exercises.length - 1 ? '' : 'disabled'}>${ICON.down}</button></div>`).join('')}</div>
+    <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="-1" aria-label="${esc(e.name)}を上へ" ${state.exercises[i - 1]?.home === e.home ? '' : 'disabled'}>${ICON.up}</button>
+    <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="1" aria-label="${esc(e.name)}を下へ" ${state.exercises[i + 1]?.home === e.home ? '' : 'disabled'}>${ICON.down}</button></div>`).join('')}</div>
   <button class="btn wide" style="margin-top:14px" data-act="edit-ex" data-ex="new">種目を追加</button>`;
 }
 
@@ -624,15 +634,17 @@ const ACT = {
   },
   'del-body': d => undoable('体重を削除しました', () => { state.body = state.body.filter(b => b.date !== d.d); }),
   plate: d => { const s = state.settings, p = +d.p; s.plates = PLATES.filter(x => (x === p ? !s.plates.includes(x) : s.plates.includes(x))); save(); render(); },
-  move: d => { const a = state.exercises, i = a.findIndex(e => e.id === d.ex), j = i + +d.n; if (!a[j]) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
+  move: d => { const a = state.exercises, i = a.findIndex(e => e.id === d.ex), j = i + +d.n; if (a[j]?.home !== a[i].home) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
   'save-ex': d => {
     const name = $('#f-name').value.trim();
     if (!name) return toast('名前を入れてください');
     const type = $('#f-type').value, [g, b] = $('#f-gear').value.split(':'), gear = type === 'weight' ? g : '';
     // 同じ名前でも、器具が違えば別の種目として登録できる
     if (state.exercises.some(e => e.name === name && e.gear === gear && e.id !== d.ex)) return toast(gear ? '同じ名前と器具の種目があります' : '同じ名前の種目があります');
-    const v = { name, part: $('#f-part').value, type, gear, bar: !gear ? 0 : gear === 'smith' ? +$('#f-smith').value : +b, step: +$('#f-step').value, home: $('#f-home').checked };
-    if (d.ex === 'new') state.exercises.push({ id: uid(), ...v }); else Object.assign(exOf(d.ex), v);
+    const v = { name, part: $('#f-part').value, type, gear, bar: !gear ? 0 : gear === 'smith' ? +$('#f-smith').value : +b, step: +$('#f-step').value }, home = $('#f-home').checked;
+    let e = exOf(d.ex);
+    if (!e) { e = { id: uid(), home: false }; state.exercises.push(e); }
+    Object.assign(e, v); setHome(e, home);
     if (save()) toast('保存しました');
     back('#/exercises');
   },
@@ -664,7 +676,7 @@ document.addEventListener('click', e => {
 
 const INPUT = {
   memo: el => { const { ex, date } = here(), l = touchLog(ex.id, date); l.memo = el.value; sweep(); save(); },
-  home: el => { exOf(el.dataset.ex).home = el.checked; save(); },
+  home: el => { const e = exOf(el.dataset.ex); setHome(e, el.checked); save(); render(); toast(e.home ? '「よく使う」の一番上に入れました' : '「よく使う」から外しました'); },
   rest: el => { state.settings.rest = +el.value; save(); },
   autoRest: el => { state.settings.autoRest = el.checked; save(); },
   sound: el => { state.settings.sound = el.checked; save(); },

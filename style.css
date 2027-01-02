@@ -56,6 +56,8 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 10px 16px; text-align: left; }
 .item + .item { border-top: 1px solid var(--line); }
 .item .name { font-weight: 600; }
+.part { flex: none; width: 44px; padding: 3px 0; border-radius: 6px; color: #17140a; font-size: 12px; line-height: 1.4; font-weight: 700; text-align: center; white-space: nowrap; }
+.fine { margin-top: 10px; font-size: min(11px, 2.9vw); white-space: nowrap; }
 .item .val { font-size: 20px; line-height: 1.2; text-align: right; white-space: nowrap; }
 .item .val small { display: block; font: 13px/1.4 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; color: var(--sub); }
 .done .val { color: var(--accent); }
