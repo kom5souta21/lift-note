@@ -111,6 +111,20 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 .cal button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .cal button[aria-pressed=true] small { color: var(--bg); }
 
+/* 生活（睡眠・食事） */
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.times label { min-width: 0; }
+.times input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; height: 52px; margin-top: 4px; background: var(--raise); font-size: 24px; text-align: center; }
+.times input::-webkit-date-and-time-value { text-align: center; }
+#sleep { font-size: 20px; margin-left: 6px; }
+.meal { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; }
+.meal + .meal { margin-top: 10px; }
+.meal .sub { line-height: 48px; }
+.meal textarea { min-height: 48px; background: var(--raise); border-color: transparent; resize: none; overflow: hidden; }
+.life { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+.life dt { color: var(--sub); font-size: 14px; line-height: 24px; }
+.life dd { margin: 0; white-space: pre-wrap; min-width: 0; }
+
 /* グラフ */
 .seg { display: flex; background: var(--panel); border-radius: 12px; padding: 4px; margin: 10px 0; }
 .seg button { flex: 1; min-height: 40px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--sub); }
