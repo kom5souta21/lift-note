@@ -118,7 +118,9 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 .times input::-webkit-date-and-time-value { text-align: center; }
 #sleep { font-size: 20px; margin-left: 6px; }
 .meal { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; }
-.meal + .meal { margin-top: 10px; }
+.meals { display: grid; gap: 8px; }
+.add-snack { justify-self: start; min-height: 44px; margin-left: 50px; padding: 0 14px; border-radius: 10px; color: var(--sub); font-size: 14px; font-weight: 600; }
+.add-snack:active { background: var(--raise); }
 .meal .sub { line-height: 48px; }
 .meal textarea { min-height: 48px; background: var(--raise); border-color: transparent; resize: none; overflow: hidden; }
 .life { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }

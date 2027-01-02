@@ -2,7 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 9; // sw.js の VERSION と同じ数字にする
+const VERSION = 10; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
@@ -16,7 +16,9 @@ const PLATE_LOOK = { // 色・高さ・厚み
   5: ['#f4f1ea', 50, 9], 2.5: ['#d8392f', 40, 7], 1.25: ['#a9abad', 32, 6],
 };
 
-const MEALS = { m: '朝食', l: '昼食', d: '夕食', s: '間食' };
+// 間食（SNACKS）は、必要な日だけ欄を足す。s は欄が1つだった頃（バージョン9まで）の間食
+const MEALS = { m: '朝食', s1: '間食', l: '昼食', s2: '間食', d: '夕食', s: '間食' };
+const SNACKS = { s1: '朝食と昼食の間', s2: '昼食と夕食の間', s: '夕食の後' };
 
 /* ---------- 小さな道具 ---------- */
 const $ = s => document.querySelector(s);
@@ -191,13 +193,13 @@ const sweep = () => { state.logs = state.logs.filter(l => filled(l) || l.memo.tr
 const lifeOn = date => state.life.find(x => x.date === date);
 function setLife(date, change) {
   let x = lifeOn(date);
-  if (!x) { x = { date, bed: '', wake: '', food: { m: '', l: '', d: '', s: '' } }; state.life.push(x); state.life.sort(byDate); }
+  if (!x) { x = { date, bed: '', wake: '', food: Object.fromEntries(Object.keys(MEALS).map(k => [k, ''])) }; state.life.push(x); state.life.sort(byDate); }
   change(x); state.life = state.life.filter(lived);
 }
 const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
 const sleepMin = x => (x?.bed && x.wake ? (mins(x.wake) - mins(x.bed) + 1440) % 1440 : 0);
 const hm = n => `${Math.floor(n / 60)}時間${Math.round(n) % 60 ? `${Math.round(n) % 60}分` : ''}`;
-const sleepText = x => { const n = sleepMin(x); return !x?.bed || !x.wake ? '就寝と起床を入れると出ます' : n > 960 || !n ? '時刻を確かめてください' : hm(n); };
+const sleepText = x => { return x?.bed && x.wake ? hm(sleepMin(x)) : '就寝と起床を入れると出ます'; };
 
 // 新しいセットが、それまでの自己ベストを超えたか
 function newBest(ex, set, others) {
@@ -235,7 +237,7 @@ function plateView(ex, w) {
 
 /* ---------- 画面の状態 ---------- */
 let day = today(), filter = 'home', month = today().slice(0, 7), picked = today();
-let grow = { ex: null, metric: null, span: 90 }, bodySpan = 90, bodyDate = today(), lifeDay = today(), lifeSpan = 90;
+let grow = { ex: null, metric: null, span: 90 }, bodySpan = 90, bodyDate = today(), lifeDay = today(), lifeSpan = 90, snackOpen = ''; // snackOpen：「＋ 間食」で開いた欄（日付と場所）
 let draft = null, route = [], chart = null, lastToday = today(), hiddenAt = 0;
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -392,7 +394,7 @@ function lifeCard(date) {
 
 function viewLife() {
   const x = lifeOn(lifeDay), isToday = lifeDay === today(), next = isToday && lifeOn(addDays(lifeDay, 1))?.bed;
-  const pts = state.life.map(l => ({ date: l.date, v: sleepMin(l) / 60 })).filter(p => p.v > 0 && p.v <= 16), sel = inSpan(pts, lifeSpan);
+  const pts = state.life.map(l => ({ date: l.date, v: sleepMin(l) / 60 })).filter(p => p.v > 0), sel = inSpan(pts, lifeSpan);
   const time = (k, t) => `<label><span class="sub">${t}</span><input class="text num" type="time" data-in="life-time" data-k="${k}" value="${x?.[k] || ''}"></label>`;
   return `<div class="head"><div class="grow"><p class="sub">${isToday ? '今日の生活' : ago(lifeDay, today())}</p><h1 class="date-big num">${md(lifeDay)} ${DOW[toDate(lifeDay).getDay()]}</h1></div>
     ${isToday ? '' : '<button class="chip" data-act="life-day" data-n="0">今日へ</button>'}
@@ -402,7 +404,8 @@ function viewLife() {
     <p style="margin-top:12px"><span class="sub">睡眠時間</span> <b class="num" id="sleep">${sleepText(x)}</b></p>
     ${isToday ? `<div class="row" style="margin-top:12px"><button class="btn grow" data-act="sleep-now">今から寝る</button><button class="btn grow" data-act="wake-now">今起きた</button></div>` : ''}
     ${next ? `<p class="sub" style="margin-top:10px">今夜の就寝 ${next} は、明日の記録に入っています</p>` : ''}</div>
-  <h2>食べたもの</h2><div class="panel meals">${Object.entries(MEALS).map(([k, t]) => `<label class="meal"><span class="sub">${t}</span><textarea rows="1" maxlength="1000" data-in="food" data-k="${k}">${esc(x?.food[k])}</textarea></label>`).join('')}</div>
+  <h2>食べたもの</h2><div class="panel meals">${Object.entries(MEALS).map(([k, t]) => SNACKS[k] && !x?.food[k] && !snackOpen.includes(lifeDay + k + ' ') ? `<button class="add-snack" data-act="snack" data-k="${k}" aria-label="${SNACKS[k]}に間食の欄を追加">＋ 間食</button>` : `<label class="meal"><span class="sub">${t}</span><textarea rows="1" maxlength="1000" data-in="food" data-k="${k}"${SNACKS[k] ? ` aria-label="間食（${SNACKS[k]}）"` : ''}>${esc(x?.food[k])}</textarea></label>`).join('')}</div>
+  <button class="btn main wide" style="margin-top:14px" data-act="save-life">登録する</button>
   <h2>睡眠時間の推移</h2>${chartView(sel, '睡眠時間', '時間')}${segs('life-span', SPANS, lifeSpan)}
   ${sel.length ? `<p class="sub">この期間の平均 ${hm(Math.round(sel.reduce((a, p) => a + p.v, 0) / sel.length * 60))}（${sel.length}日分）</p>` : ''}`;
 }
@@ -523,7 +526,7 @@ function navigate() {
   depth = history.state.n || 0; booted = true;
   route = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (updated && !busy()) return location.reload();
-  draft = null; render(); $('#app').scrollTop = 0; fit();
+  draft = null; snackOpen = ''; render(); $('#app').scrollTop = 0; fit();
 }
 addEventListener('hashchange', navigate);
 function back(fallback) { if (depth > 0) history.back(); else go(fallback); }
@@ -680,6 +683,9 @@ const ACT = {
   pick: d => { picked = d.d; render(); },
   month: d => { const [y, m] = month.split('-').map(Number); month = iso(new Date(y, m - 1 + +d.n, 1)).slice(0, 7); picked = month === today().slice(0, 7) ? today() : `${month}-01`; render(); },
   'life-day': d => { lifeDay = +d.n ? addDays(lifeDay, +d.n) : today(); if (lifeDay > today()) lifeDay = today(); render(); },
+  snack: d => { snackOpen += lifeDay + d.k + ' '; render(); $(`textarea[data-k="${d.k}"]`).focus(); },
+  // 書いた内容は入力のたびに保存している。ここでは保存できたことを確かめて知らせる
+  'save-life': () => { document.activeElement?.blur(); if (!lifeOn(lifeDay)) return toast('まだ何も入っていません'); if (save()) toast(`${md(lifeDay)}の生活を登録しました`); },
   'life-span': d => { lifeSpan = +d.v; render(); },
   'life-on': () => { lifeDay = picked; go('#/life'); },
   'sleep-now': () => { // 昼12時より後に寝るなら、次の日の記録に入れる
@@ -726,7 +732,7 @@ const ACT = {
   restore: () => $('#file').click(),
   csv: () => saveFile(`ストレングス_トレーニング_${today()}.csv`, trainingCsv(), 'text/csv'),
   'csv-body': () => saveFile(`ストレングス_体重_${today()}.csv`, csv([['日付', '体重(kg)'], ...state.body.map(b => [b.date, b.kg])]), 'text/csv'),
-  'csv-life': () => saveFile(`ストレングス_睡眠食事_${today()}.csv`, csv([['日付', '就寝', '起床', '睡眠時間(時間)', ...Object.values(MEALS)], ...state.life.map(x => [x.date, x.bed, x.wake, sleepMin(x) ? fmt(sleepMin(x) / 60) : '', ...Object.keys(MEALS).map(k => x.food[k])])]), 'text/csv'),
+  'csv-life': () => saveFile(`ストレングス_睡眠食事_${today()}.csv`, csv([['日付', '就寝', '起床', '睡眠時間(時間)', ...Object.entries(MEALS).map(([k, t]) => t + (SNACKS[k] ? `（${SNACKS[k]}）` : ''))], ...state.life.map(x => [x.date, x.bed, x.wake, sleepMin(x) ? fmt(sleepMin(x) / 60) : '', ...Object.keys(MEALS).map(k => x.food[k])])]), 'text/csv'),
   wipe: async () => {
     if (!await ask({ title: 'すべての記録を消しますか？', body: 'トレーニング・体重・睡眠と食事・追加した種目・設定がすべて消え、元に戻せません。先にバックアップを書き出すことをおすすめします。', ok: 'すべて消す', danger: true })) return;
     state = defaults(); save(); drawTimer(); keepAwake(); render(); toast('すべて消しました');
