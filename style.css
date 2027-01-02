@@ -112,6 +112,8 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 .cal button[aria-pressed=true] small { color: var(--bg); }
 
 /* 生活（睡眠・食事） */
+.weigh input { width: 110px; background: var(--raise); font-size: 24px; text-align: right; }
+.weigh input::placeholder { color: #6e7277; }
 .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .times label { min-width: 0; }
 .times input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; height: 52px; margin-top: 4px; background: var(--raise); font-size: 24px; text-align: center; }
