@@ -114,8 +114,11 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 /* 生活（睡眠・食事） */
 .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .times label { min-width: 0; }
-.times input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; height: 52px; margin-top: 4px; background: var(--raise); font-size: 24px; text-align: center; }
-.times input::-webkit-date-and-time-value { text-align: center; }
+.times input, .protein input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; height: 52px; margin-top: 4px; background: var(--raise); font-size: 24px; text-align: center; }
+.times input::-webkit-date-and-time-value, .protein input::-webkit-date-and-time-value { text-align: center; }
+.protein { display: grid; gap: 8px; }
+.protein input { flex: none; width: 150px; margin-top: 0; }
+.protein .add-snack { margin-left: 0; }
 #sleep { font-size: 20px; margin-left: 6px; }
 .meal { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; }
 .meals { display: grid; gap: 8px; }

@@ -2,7 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 12; // sw.js の VERSION と同じ数字にする
+const VERSION = 13; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
@@ -99,7 +99,7 @@ function defaults() {
   };
 }
 
-const lived = x => !!(x.bed || x.wake || Object.values(x.food).some(t => t.trim()));
+const lived = x => !!(x.bed || x.wake || x.protein.length || Object.values(x.food).some(t => t.trim()));
 
 // 読み込んだデータの形をそろえる（バックアップの復元でも使う）。形が違えばエラーにする
 function normalize(raw) {
@@ -130,7 +130,7 @@ function normalize(raw) {
     if (!x || !isDay(String(x.date))) continue;
     const food = {};
     for (const k in MEALS) food[k] = String(x.food?.[k] || '').slice(0, 1000);
-    const v = { date: x.date, bed: isTime(x.bed) ? x.bed : '', wake: isTime(x.wake) ? x.wake : '', food };
+    const v = { date: x.date, bed: isTime(x.bed) ? x.bed : '', wake: isTime(x.wake) ? x.wake : '', protein: Array.isArray(x.protein) ? x.protein.filter(isTime).slice(0, 20).sort() : [], food };
     if (lived(v)) life.set(v.date, v);
   }
   const s = raw.settings || {}, t = raw.timer;
@@ -192,7 +192,7 @@ const sweep = () => { state.logs = state.logs.filter(l => filled(l) || l.memo.tr
 const lifeOn = date => state.life.find(x => x.date === date);
 function setLife(date, change) {
   let x = lifeOn(date);
-  if (!x) { x = { date, bed: '', wake: '', food: Object.fromEntries(Object.keys(MEALS).map(k => [k, ''])) }; state.life.push(x); state.life.sort(byDate); }
+  if (!x) { x = { date, bed: '', wake: '', protein: [], food: Object.fromEntries(Object.keys(MEALS).map(k => [k, ''])) }; state.life.push(x); state.life.sort(byDate); }
   change(x); state.life = state.life.filter(lived);
 }
 const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
@@ -387,7 +387,7 @@ function viewBody() {
 function lifeCard(date) {
   const x = lifeOn(date), edit = date <= today() ? `<button class="btn wide" style="margin-top:12px" data-act="life-on">睡眠・食事を${x ? '編集' : '記録'}</button>` : '';
   if (!x) return edit;
-  const rows = [x.bed || x.wake ? ['睡眠', `${x.bed || '－'} → ${x.wake || '－'}${sleepMin(x) ? `（${sleepText(x)}）` : ''}`] : null, ...Object.entries(MEALS).map(([k, t]) => (x.food[k].trim() ? [t, x.food[k].trim()] : null))].filter(Boolean);
+  const rows = [x.bed || x.wake ? ['睡眠', `${x.bed || '－'} → ${x.wake || '－'}${sleepMin(x) ? `（${sleepText(x)}）` : ''}`] : null, x.protein.length ? ['プロテイン', x.protein.join('、')] : null, ...Object.entries(MEALS).map(([k, t]) => (x.food[k].trim() ? [t, x.food[k].trim()] : null))].filter(Boolean);
   return `<h2>睡眠・食事</h2><dl class="panel life">${rows.map(([t, v]) => `<dt>${t}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${edit}`;
 }
 
@@ -401,11 +401,14 @@ function viewLife() {
   <h2 style="margin-top:0">睡眠</h2><div class="panel">
     <div class="times">${time('bed', '就寝（前の晩）')}${time('wake', '起床')}</div>
     <p style="margin-top:12px"><span class="sub">睡眠時間</span> <b class="num" id="sleep">${sleepText(x)}</b></p></div>
+  <h2>プロテインを飲んだ時刻</h2><div class="panel protein">${[...(x?.protein || []), ...(x?.protein.length && !snackOpen.includes(lifeDay + 'p ') ? [] : [''])].map((t, i) => `<div class="row"><input class="text num" type="time" data-in="protein" value="${t}" aria-label="プロテイン ${i + 1}回目の時刻"><button class="icon-btn" data-act="del-protein" data-i="${i}" aria-label="${i + 1}回目を削除" ${t ? '' : 'hidden'}>${ICON.close}</button></div>`).join('')}
+    <button class="add-snack" data-act="add-protein">＋ 時刻を追加</button></div>
   <h2>食べたもの</h2><div class="panel meals">${Object.entries(MEALS).map(([k, t]) => SNACKS[k] && !x?.food[k] && !snackOpen.includes(lifeDay + k + ' ') ? `<button class="add-snack" data-act="snack" data-k="${k}" aria-label="${SNACKS[k]}に間食の欄を追加">＋ 間食</button>` : `<label class="meal"><span class="sub">${t}</span><textarea rows="1" maxlength="1000" data-in="food" data-k="${k}"${SNACKS[k] ? ` aria-label="間食（${SNACKS[k]}）"` : ''}>${esc(x?.food[k])}</textarea></label>`).join('')}</div>
   <button class="btn main wide" style="margin-top:14px" data-act="save-life">登録する</button>
   <h2>睡眠時間の推移</h2>${chartView(sel, '睡眠時間', '時間')}${segs('life-span', SPANS, lifeSpan)}
   ${sel.length ? `<p class="sub">この期間の平均 ${hm(Math.round(sel.reduce((a, p) => a + p.v, 0) / sel.length * 60))}（${sel.length}日分）</p>` : ''}`;
 }
+const proteinTimes = skip => [...document.querySelectorAll('[data-in=protein]')].filter((_, i) => i !== skip).map(e => e.value).filter(isTime).sort(); // 画面に出ている時刻
 const fitText = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }; // 書いた量に合わせて欄を伸ばす
 
 function viewSettings() {
@@ -681,6 +684,8 @@ const ACT = {
   month: d => { const [y, m] = month.split('-').map(Number); month = iso(new Date(y, m - 1 + +d.n, 1)).slice(0, 7); picked = month === today().slice(0, 7) ? today() : `${month}-01`; render(); },
   'life-day': d => { lifeDay = +d.n ? addDays(lifeDay, +d.n) : today(); if (lifeDay > today()) lifeDay = today(); render(); },
   snack: d => { snackOpen += lifeDay + d.k + ' '; render(); $(`textarea[data-k="${d.k}"]`).focus(); },
+  'add-protein': () => { if (!snackOpen.includes(lifeDay + 'p ')) snackOpen += lifeDay + 'p '; render(); [...document.querySelectorAll('[data-in=protein]')].at(-1).focus(); },
+  'del-protein': d => { const ts = proteinTimes(+d.i); snackOpen = snackOpen.replace(lifeDay + 'p ', ''); undoable('プロテインの時刻を削除しました', () => setLife(lifeDay, x => { x.protein = ts; })); },
   // 書いた内容は入力のたびに保存している。ここでは保存できたことを確かめて知らせる
   'save-life': () => { document.activeElement?.blur(); if (!lifeOn(lifeDay)) return toast('まだ何も入っていません'); if (save()) toast(`${md(lifeDay)}の生活を登録しました`); },
   'life-span': d => { lifeSpan = +d.v; render(); },
@@ -724,7 +729,7 @@ const ACT = {
   restore: () => $('#file').click(),
   csv: () => saveFile(`ストレングス_トレーニング_${today()}.csv`, trainingCsv(), 'text/csv'),
   'csv-body': () => saveFile(`ストレングス_体重_${today()}.csv`, csv([['日付', '体重(kg)'], ...state.body.map(b => [b.date, b.kg])]), 'text/csv'),
-  'csv-life': () => saveFile(`ストレングス_睡眠食事_${today()}.csv`, csv([['日付', '就寝', '起床', '睡眠時間(時間)', ...Object.entries(MEALS).map(([k, t]) => t + (SNACKS[k] ? `（${SNACKS[k]}）` : ''))], ...state.life.map(x => [x.date, x.bed, x.wake, sleepMin(x) ? fmt(sleepMin(x) / 60) : '', ...Object.keys(MEALS).map(k => x.food[k])])]), 'text/csv'),
+  'csv-life': () => saveFile(`ストレングス_睡眠食事_${today()}.csv`, csv([['日付', '就寝', '起床', '睡眠時間(時間)', 'プロテイン', ...Object.entries(MEALS).map(([k, t]) => t + (SNACKS[k] ? `（${SNACKS[k]}）` : ''))], ...state.life.map(x => [x.date, x.bed, x.wake, sleepMin(x) ? fmt(sleepMin(x) / 60) : '', x.protein.join(' '), ...Object.keys(MEALS).map(k => x.food[k])])]), 'text/csv'),
   wipe: async () => {
     if (!await ask({ title: 'すべての記録を消しますか？', body: 'トレーニング・体重・睡眠と食事・追加した種目・設定がすべて消え、元に戻せません。先にバックアップを書き出すことをおすすめします。', ok: 'すべて消す', danger: true })) return;
     state = defaults(); save(); drawTimer(); keepAwake(); render(); toast('すべて消しました');
@@ -739,6 +744,7 @@ document.addEventListener('click', e => {
 const INPUT = {
   memo: el => { const { ex, date } = here(), l = touchLog(ex.id, date); l.memo = el.value; sweep(); save(); },
   'life-time': el => { setLife(lifeDay, x => { x[el.dataset.k] = isTime(el.value) ? el.value : ''; }); save(); $('#sleep').textContent = sleepText(lifeOn(lifeDay)); },
+  protein: el => { const ts = proteinTimes(); setLife(lifeDay, x => { x.protein = ts; }); save(); el.nextElementSibling.hidden = !el.value; },
   food: el => { setLife(lifeDay, x => { x.food[el.dataset.k] = el.value; }); save(); fitText(el); },
   home: el => { const e = exOf(el.dataset.ex); setHome(e, el.checked); save(); render(); toast(e.home ? '「よく使う」の一番上に入れました' : '「よく使う」から外しました'); },
   rest: el => { state.settings.rest = +el.value; save(); },
