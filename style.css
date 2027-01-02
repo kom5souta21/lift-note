@@ -5,6 +5,7 @@
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 /* 画面全体は動かさず、main の中だけをスクロールさせる（下の欄を常に一番下に置くため） */
 html { height: var(--app-h, 100%); overflow: hidden; background: var(--bg); -webkit-text-size-adjust: 100%; }
 body {
@@ -127,10 +128,11 @@ label.lab > span { display: block; font-size: 14px; color: var(--sub); margin-bo
 #tabs { display: flex; max-width: 560px; margin: 0 auto; }
 #tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; color: var(--sub); text-decoration: none; font-size: 12px; font-weight: 600; }
 #tabs a[aria-current] { color: var(--accent); }
-#timer { position: relative; max-width: 560px; margin: 0 auto; padding: 6px 16px; }
+/* 休憩タイマー（画面の上に固定） */
+#timer { position: relative; flex: none; padding: 6px max(16px, calc(50% - 264px)) 8px; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 5; }
 #timer .row { gap: 6px; }
-#timer .left { position: absolute; top: -1px; left: 0; height: 3px; background: var(--accent); }
-#timer .time { font-size: 32px; line-height: 1; }
+#timer .left { position: absolute; bottom: -1px; left: 0; height: 3px; background: var(--accent); }
+#timer .time { font-size: 36px; line-height: 1; }
 #timer .icon-btn { width: 54px; font-size: 16px; background: var(--panel); }
 #timer.over { background: var(--accent); color: var(--on-accent); }
 #timer.over .icon-btn { background: rgb(0 0 0 / .14); }

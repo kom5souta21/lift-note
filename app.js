@@ -2,10 +2,13 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 4; // sw.js の VERSION と同じ数字にする
+const VERSION = 5; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const TYPES = { weight: '重量×回数', bw: '自重（加重もできる）', cardio: '有酸素（分）' };
+// 器具：[名前, バーの重さ]。プレートの図は PLATED の器具だけに出す
+const GEARS = { bar: ['シャフト', 20], ez: ['EZバー', 10], cable: ['ケーブル', 0], smith: ['スミスマシン', 0], db: ['ダンベル', 0], other: ['マシン・その他', 0] };
+const PLATED = ['bar', 'ez', 'smith'];
 const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 const PLATE_LOOK = { // 色・高さ・厚み
   25: ['#d8392f', 76, 20], 20: ['#2f6fd0', 76, 17], 15: ['#f6c624', 76, 14], 10: ['#2e9d57', 76, 11],
@@ -44,8 +47,11 @@ const ICON = {
 };
 
 /* ---------- データ ---------- */
+// 器具の設定がなかった頃（バージョン4まで）のデータに、器具を割り当てる
+const OLD_GEAR = { dbpress: 'db', bulgarian: 'db', side: 'db', curl: 'db', lat: 'cable', pushdown: 'cable' };
+const gearOf = e => (e.type !== 'weight' ? '' : Object.hasOwn(GEARS, e.gear ?? '') ? e.gear : e.bar === 10 ? 'ez' : e.bar ? 'bar' : Object.hasOwn(OLD_GEAR, e.id) ? OLD_GEAR[e.id] : 'other');
 function defaults() {
-  const ex = (id, name, part, o = {}) => ({ id, name, part, type: 'weight', bar: 0, step: 2.5, home: false, ...o });
+  const ex = (id, name, part, o = {}) => { const e = { id, name, part, type: 'weight', bar: 0, step: 2.5, home: false, ...o }; return { ...e, gear: gearOf(e) }; };
   return {
     v: 1,
     exercises: [
@@ -85,8 +91,8 @@ function normalize(raw) {
   const exercises = raw.exercises.filter(e => e && e.id && e.name).map(e => ({
     id: String(e.id).replace(/[^\w-]/g, ''), name: String(e.name).slice(0, 60),
     part: PARTS.includes(e.part) ? e.part : '体幹', type: Object.hasOwn(TYPES, e.type) ? e.type : 'weight',
-    bar: num(e.bar, 0, 100) ?? 0, step: num(e.step, 0.1, 50) ?? 2.5, home: !!e.home,
-  }));
+    bar: num(e.bar, 0, 100) ?? 0, step: num(e.step, 0.1, 50) ?? 2.5, home: !!e.home, gear: e.gear,
+  })).map(e => ({ ...e, gear: gearOf(e) }));
   const ids = new Set(exercises.map(e => e.id));
   const seen = new Map();
   for (const l of raw.logs) {
@@ -138,12 +144,14 @@ const logOf = (ex, date) => state.logs.find(l => l.ex === ex && l.date === date)
 const logsOf = ex => state.logs.filter(l => l.ex === ex && filled(l));
 const logsOn = date => state.logs.filter(l => l.date === date && (filled(l) || l.memo));
 const prevOf = (ex, date) => logsOf(ex).filter(l => l.date < date).at(-1);
-// 推定1RM（Epley式）。回数が多いとずれが大きいので12回までに限る
-const e1rm = s => (s.w > 0 && s.r >= 1 && s.r <= 12 ? (s.r === 1 ? s.w : s.w * (1 + s.r / 30)) : 0);
+// 推定1RM（オコナー式：重量 ×（1 + 0.025 × 回数））。1回のときは挙げた重量そのもの。回数が多いとずれが大きいので12回までに限る
+const e1rm = s => (s.w > 0 && s.r >= 1 && s.r <= 12 ? (s.r === 1 ? s.w : s.w * (1 + 0.025 * s.r)) : 0);
 const volume = l => l.sets.reduce((a, s) => a + s.w * s.r, 0);
 const topSet = l => l.sets.reduce((a, s) => (!a || s.w > a.w || (s.w === a.w && s.r > a.r) ? s : a), null);
 const maxBy = (arr, f) => arr.reduce((a, x) => Math.max(a, f(x)), 0);
 const weightOn = date => state.body.filter(b => b.date <= date).at(-1)?.kg;
+const gearText = ex => (ex.gear ? GEARS[ex.gear][0] + (ex.bar ? ` ${fmt(ex.bar)}kg` : '') : '');
+const fullName = ex => ex.name + (ex.gear && ex.gear !== 'other' ? `（${GEARS[ex.gear][0]}）` : '');
 const setText = (ex, s) => (ex.type === 'bw' ? (s.w ? `+${fmt(s.w)}kg×${s.r}` : `${s.r}回`) : `${fmt(s.w)}kg×${s.r}`);
 const logText = (ex, l) => (ex.type === 'cardio' ? `${fmt(l.min)}分${l.km ? ` ${fmt(l.km)}km` : ''}` : l.sets.length ? setText(ex, topSet(l)) : 'メモ');
 
@@ -175,7 +183,7 @@ function plateSide(total, bar) {
   return best;
 }
 function plateView(ex, w) {
-  if (!ex.bar || w == null) return '';
+  if (!PLATED.includes(ex.gear) || w == null) return '';
   if (w < ex.bar) return `<p class="sub">バー（${fmt(ex.bar)}kg）より軽い重量です</p>`;
   const { list, rest } = plateSide(w, ex.bar);
   const width = Math.max(260, 110 + list.reduce((a, p) => a + PLATE_LOOK[p][2] + 2, 0));
@@ -184,7 +192,7 @@ function plateView(ex, w) {
     const [c, h, t] = PLATE_LOOK[p];
     s += `<rect x="${x}" y="${42 - h / 2}" width="${t}" height="${h}" rx="3" fill="${c}"/>`; x += t + 2;
   }
-  const text = (list.length ? `片側 ${list.map(fmt).join(' + ')}` : 'バーのみ') + (rest > 0.01 ? `（片側あと${fmt(rest)}kgは作れません）` : '');
+  const text = (list.length ? `片側 ${list.map(fmt).join(' + ')}` : ex.bar ? 'バーのみ' : 'プレートなし') + (rest > 0.01 ? `（片側あと${fmt(rest)}kgは作れません）` : '');
   return `<svg viewBox="0 0 ${width} 84" aria-hidden="true">${s}</svg><p class="sub">${text}</p>`;
 }
 
@@ -215,7 +223,7 @@ function viewToday() {
   <div class="chips" role="group" aria-label="種目の絞り込み">${['home', ...PARTS].map(p => `<button class="chip" data-act="filter" data-p="${p}" aria-pressed="${filter === p}">${p === 'home' ? 'よく使う' : p}</button>`).join('')}</div>
   ${shown.length ? `<div class="list">${shown.map(e => {
     const p = prevOf(e.id, day);
-    return `<button class="item" data-act="open" data-ex="${e.id}" data-date="${day}"><span class="name grow">${esc(e.name)}</span>
+    return `<button class="item" data-act="open" data-ex="${e.id}" data-date="${day}"><span class="grow"><span class="name">${esc(e.name)}</span>${e.gear ? `<br><span class="sub">${GEARS[e.gear][0]}</span>` : ''}</span>
       <span class="val num">${p ? `${logText(e, p)}<small>${ago(p.date, day)}</small>` : '<small>記録なし</small>'}</span></button>`;
   }).join('')}</div>` : `<p class="empty">${filter === 'home' ? '残りの種目はありません。部位を選ぶと、ほかの種目も出ます。' : 'この部位の種目はありません。'}</p>`}
   <button class="btn wide" style="margin-top:14px" data-act="edit-ex" data-ex="new">種目を追加</button>`;
@@ -223,7 +231,7 @@ function viewToday() {
 function logRow(l, date) {
   const ex = exOf(l.ex);
   const note = ex.type === 'cardio' ? '' : l.sets.length ? `${l.sets.length}セット` : '';
-  return `<button class="item done" data-act="open" data-ex="${ex.id}" data-date="${date}"><span class="grow"><span class="name">${esc(ex.name)}</span>${l.memo.trim() ? `<br><span class="sub">${esc(l.memo.trim().slice(0, 60))}</span>` : ''}</span>
+  return `<button class="item done" data-act="open" data-ex="${ex.id}" data-date="${date}"><span class="grow"><span class="name">${esc(ex.name)}</span>${ex.gear ? `<br><span class="sub">${GEARS[ex.gear][0]}</span>` : ''}${l.memo.trim() ? `<br><span class="sub">${esc(l.memo.trim().slice(0, 60))}</span>` : ''}</span>
     <span class="val num">${logText(ex, l)}${note ? `<small>${note}</small>` : ''}</span></button>`;
 }
 
@@ -244,7 +252,7 @@ function viewExercise(id, date) {
   if (!draft || draft.key !== id + date) startDraft(ex, date);
   const log = logOf(id, date), prev = prevOf(id, date), all = logsOf(id), sets = all.flatMap(l => l.sets);
   const head = `<div class="head sub-page"><button class="icon-btn" data-act="back" aria-label="戻る">${ICON.left}</button>
-    <div class="grow"><h1>${esc(ex.name)}</h1><p class="sub" ${date === today() ? '' : 'style="color:var(--accent)"'}>${mdw(date)}${date === today() ? '' : ' の記録を編集中'}</p></div>
+    <div class="grow"><h1>${esc(ex.name)}</h1><p class="sub" ${date === today() ? '' : 'style="color:var(--accent)"'}>${mdw(date)}${date === today() ? '' : ' の記録を編集中'}${ex.gear ? `　${gearText(ex)}` : ''}</p></div>
     <button class="icon-btn" data-act="edit-ex" data-ex="${id}" aria-label="種目を編集">${ICON.edit}</button></div>`;
   const memo = `<h2>メモ</h2><textarea data-in="memo" aria-label="メモ" maxlength="2000" placeholder="フォームの気づき、体の調子など">${esc(log?.memo)}</textarea>`;
 
@@ -316,13 +324,13 @@ function viewGrowth() {
   const best = pts.reduce((a, p) => (!a || p.v > a.v ? p : a), null);
   const ratio = best && ex.type === 'weight' && grow.metric !== 'vol' && weightOn(best.date);
   return `<div class="head"><h1>成長</h1></div>
-  <select data-in="grow-ex" aria-label="種目">${PARTS.map(p => { const l = used.filter(e => e.part === p); return l.length ? `<optgroup label="${p}">${l.map(e => `<option value="${e.id}" ${e.id === ex.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
+  <select data-in="grow-ex" aria-label="種目">${PARTS.map(p => { const l = used.filter(e => e.part === p); return l.length ? `<optgroup label="${p}">${l.map(e => `<option value="${e.id}" ${e.id === ex.id ? 'selected' : ''}>${esc(fullName(e))}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
   ${segs('metric', Object.entries(ms).map(([k, v]) => [k, v[0]]), grow.metric)}
   ${chartView(sel, label, unit)}
   ${segs('span', SPANS, grow.span)}
   ${best ? `<div class="facts"><div class="panel"><p class="sub">${label}のベスト</p><p class="big num">${show(best.v, unit)}${unit}</p><p class="sub">${ymd(best.date)}</p></div>
   <div class="panel"><p class="sub">${ratio ? '体重比' : '記録した日数'}</p><p class="big num">${ratio ? `${(best.v / ratio).toFixed(2)}倍` : `${logs.length}日`}</p>${ratio ? `<p class="sub">体重 ${fmt(ratio)}kg</p>` : ''}</div></div>` : ''}
-  ${grow.metric === 'rm' ? '<p class="sub" style="margin-top:12px">推定1RMは、12回以下のセットからEpley式で計算した目安です。</p>' : ''}
+  ${grow.metric === 'rm' ? '<p class="sub" style="margin-top:12px">推定1RMは、12回以下のセットからオコナー式で計算した目安です。</p>' : ''}
   <h2>記録の一覧</h2><div class="list">${logs.slice(-30).reverse().map(l => `<button class="item" data-act="open" data-ex="${ex.id}" data-date="${l.date}"><span class="grow">${ymd(l.date)}</span><span class="num val">${f(l) ? show(f(l), unit) + unit : '－'}</span></button>`).join('')}</div>`;
 }
 
@@ -359,23 +367,28 @@ function viewExercises() {
   return `<div class="head sub-page"><button class="icon-btn" data-act="back" aria-label="戻る">${ICON.left}</button><h1>種目の編集</h1></div>
   <p class="sub" style="margin-bottom:12px">チェックした種目が「よく使う」に出ます。</p>
   <div class="list">${state.exercises.map((e, i) => `<div class="item" style="padding-right:4px;gap:4px"><input type="checkbox" class="check" data-in="home" data-ex="${e.id}" ${e.home ? 'checked' : ''} aria-label="${esc(e.name)}をよく使うに出す">
-    <button class="grow" style="text-align:left;padding:8px" data-act="edit-ex" data-ex="${e.id}"><span class="name">${esc(e.name)}</span><br><span class="sub">${e.part}</span></button>
+    <button class="grow" style="text-align:left;padding:8px" data-act="edit-ex" data-ex="${e.id}"><span class="name">${esc(e.name)}</span><br><span class="sub">${e.part}${e.gear ? `・${gearText(e)}` : ''}</span></button>
     <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="-1" aria-label="${esc(e.name)}を上へ" ${i ? '' : 'disabled'}>${ICON.up}</button>
     <button class="icon-btn" data-act="move" data-ex="${e.id}" data-n="1" aria-label="${esc(e.name)}を下へ" ${i < state.exercises.length - 1 ? '' : 'disabled'}>${ICON.down}</button></div>`).join('')}</div>
   <button class="btn wide" style="margin-top:14px" data-act="edit-ex" data-ex="new">種目を追加</button>`;
 }
 
 function viewEdit(id) {
-  const ex = id === 'new' ? { name: '', part: PARTS.includes(filter) ? filter : '胸', type: filter === '有酸素' ? 'cardio' : 'weight', bar: 0, step: 2.5, home: true } : exOf(id);
+  const ex = id === 'new' ? { name: '', part: PARTS.includes(filter) ? filter : '胸', type: filter === '有酸素' ? 'cardio' : 'weight', gear: 'bar', bar: 20, step: 2.5, home: true } : exOf(id);
   if (!ex) return '<p class="empty">種目が見つかりません。</p>';
   const locked = id !== 'new' && logsOf(id).length > 0;
   const opt = (v, t, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${t}</option>`;
-  const bars = [...new Set([0, 10, 15, 20, 25, ex.bar])].sort((a, b) => a - b), steps = [...new Set([0.5, 1, 2, 2.5, 5, 10, ex.step])].sort((a, b) => a - b);
+  const cur = ex.gear || 'bar', curBar = ex.gear ? ex.bar : 20;
+  const gears = Object.entries(GEARS).map(([k, [t, b]]) => [`${k}:${b}`, t + (b ? `（${b}kg）` : '')]);
+  // 前に別の重さのバーを設定していた種目は、その重さも選べるように残す
+  if (['bar', 'ez'].includes(cur) && curBar !== GEARS[cur][1]) gears.unshift([`${cur}:${curBar}`, `${GEARS[cur][0]}（${fmt(curBar)}kg）`]);
+  const smith = cur === 'smith' ? curBar : 0, smiths = [...new Set([0, 5, 7.5, 10, 12.5, 15, 20, smith])].sort((a, b) => a - b), steps = [...new Set([0.5, 1, 2, 2.5, 5, 10, ex.step])].sort((a, b) => a - b);
   return `<div class="head sub-page"><button class="icon-btn" data-act="back" aria-label="戻る">${ICON.left}</button><h1>${id === 'new' ? '種目を追加' : '種目を編集'}</h1></div>
   <label class="lab"><span>名前</span><input class="text" id="f-name" maxlength="60" value="${esc(ex.name)}" placeholder="例：ヒップスラスト"></label>
   <label class="lab"><span>部位</span><select id="f-part">${PARTS.map(p => opt(p, p, ex.part)).join('')}</select></label>
   <label class="lab"><span>記録のしかた${locked ? '（記録があるため変更できません）' : ''}</span><select id="f-type" data-in="f-type" ${locked ? 'disabled' : ''}>${Object.entries(TYPES).map(([k, t]) => opt(k, t, ex.type)).join('')}</select></label>
-  <label class="lab" data-for="weight" ${ex.type === 'weight' ? '' : 'hidden'}><span>バーの重さ（選ぶとプレートの図が出ます）</span><select id="f-bar">${bars.map(b => opt(b, b ? `${fmt(b)}kg` : 'バーを使わない', ex.bar)).join('')}</select></label>
+  <label class="lab" data-for="weight" ${ex.type === 'weight' ? '' : 'hidden'}><span>器具</span><select id="f-gear" data-in="f-gear">${gears.map(([v, t]) => opt(v, t, cur === 'smith' ? 'smith:0' : `${cur}:${curBar}`)).join('')}</select></label>
+  <label class="lab" id="f-smith-row" ${ex.type === 'weight' && cur === 'smith' ? '' : 'hidden'}><span>スミスマシンのバーの重さ（記録する重量に含める分）</span><select id="f-smith">${smiths.map(b => opt(b, b ? `${fmt(b)}kg` : '含めない（プレートの重さだけ記録）', smith)).join('')}</select></label>
   <label class="lab" data-for="weight bw" ${ex.type === 'cardio' ? 'hidden' : ''}><span>＋と−で増減する重さ</span><select id="f-step">${steps.map(b => opt(b, `${fmt(b)}kg`, ex.step)).join('')}</select></label>
   <label class="row" style="margin-bottom:24px;min-height:44px"><input type="checkbox" class="check" id="f-home" ${ex.home ? 'checked' : ''}><span>「よく使う」に出す</span></label>
   <button class="btn main wide" data-act="save-ex" data-ex="${id}">保存する</button>
@@ -504,9 +517,10 @@ async function keepAwake() { // 休憩中は画面を消さない（対応して
 function startRest() { state.timer = { end: Date.now() + state.settings.rest * 1000, total: state.settings.rest, rang: false }; save(); drawTimer(); tick(); keepAwake(); }
 function stopRest() { state.timer = null; save(); drawTimer(); keepAwake(); }
 function drawTimer() {
-  const el = $('#timer'); el.hidden = !state.timer;
+  const el = $('#timer'), app = $('#app'), h = el.offsetHeight; el.hidden = !state.timer;
   el.innerHTML = state.timer ? `<div class="left"></div><div class="row"><span class="grow"><span class="sub" id="t-label" style="color:inherit"></span> <span class="time num" id="t-time"></span></span>
     <button class="icon-btn num" data-act="rest-add" data-n="-30" aria-label="30秒短く">−30</button><button class="icon-btn num" data-act="rest-add" data-n="30" aria-label="30秒長く">+30</button><button class="icon-btn" data-act="rest-stop" aria-label="タイマーを止める">${ICON.close}</button></div>` : '';
+  if (app.scrollTop > 0) app.scrollTop += el.offsetHeight - h; // 上の欄が出入りしても、見ている位置を動かさない
 }
 function tick() {
   const t = state.timer;
@@ -534,9 +548,9 @@ async function saveFile(name, text, type) {
 }
 const csv = rows => '\ufeff' + rows.map(r => r.map(c => (/[",\n\r]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c)).join(',')).join('\r\n');
 function trainingCsv() {
-  const rows = [['日付', '部位', '種目', 'セット', '重量(kg)', '回数', 'RPE', '推定1RM(kg)', '時間(分)', '距離(km)', 'メモ']];
+  const rows = [['日付', '部位', '種目', '器具', 'セット', '重量(kg)', '回数', 'RPE', '推定1RM(kg)', '時間(分)', '距離(km)', 'メモ']];
   for (const l of state.logs) {
-    const e = exOf(l.ex), base = [l.date, e.part, e.name];
+    const e = exOf(l.ex), base = [l.date, e.part, e.name, e.gear ? GEARS[e.gear][0] : ''];
     if (!l.sets.length) rows.push([...base, '', '', '', '', '', l.min || '', l.km || '', l.memo]);
     l.sets.forEach((s, i) => rows.push([...base, i + 1, s.w, s.r, s.rpe ?? '', e.type === 'weight' && e1rm(s) ? fmt1(e1rm(s)) : '', '', '', i ? '' : l.memo]));
   }
@@ -614,15 +628,17 @@ const ACT = {
   'save-ex': d => {
     const name = $('#f-name').value.trim();
     if (!name) return toast('名前を入れてください');
-    if (state.exercises.some(e => e.name === name && e.id !== d.ex)) return toast('同じ名前の種目があります');
-    const type = $('#f-type').value, v = { name, part: $('#f-part').value, type, bar: type === 'weight' ? +$('#f-bar').value : 0, step: +$('#f-step').value, home: $('#f-home').checked };
+    const type = $('#f-type').value, [g, b] = $('#f-gear').value.split(':'), gear = type === 'weight' ? g : '';
+    // 同じ名前でも、器具が違えば別の種目として登録できる
+    if (state.exercises.some(e => e.name === name && e.gear === gear && e.id !== d.ex)) return toast(gear ? '同じ名前と器具の種目があります' : '同じ名前の種目があります');
+    const v = { name, part: $('#f-part').value, type, gear, bar: !gear ? 0 : gear === 'smith' ? +$('#f-smith').value : +b, step: +$('#f-step').value, home: $('#f-home').checked };
     if (d.ex === 'new') state.exercises.push({ id: uid(), ...v }); else Object.assign(exOf(d.ex), v);
     if (save()) toast('保存しました');
     back('#/exercises');
   },
   'del-ex': async d => {
     const e = exOf(d.ex), n = state.logs.filter(l => l.ex === d.ex).length;
-    if (!await ask({ title: `「${e.name}」を削除しますか？`, body: n ? `この種目の記録${n}日分も消えます。元に戻せません。記録を残すなら「よく使う」のチェックを外してください。` : '記録はまだありません。', ok: '削除する', danger: true })) return;
+    if (!await ask({ title: `「${fullName(e)}」を削除しますか？`, body: n ? `この種目の記録${n}日分も消えます。元に戻せません。記録を残すなら「よく使う」のチェックを外してください。` : '記録はまだありません。', ok: '削除する', danger: true })) return;
     state.exercises = state.exercises.filter(x => x.id !== d.ex); state.logs = state.logs.filter(l => l.ex !== d.ex);
     save(); location.replace('#/exercises');
   },
@@ -654,7 +670,8 @@ const INPUT = {
   sound: el => { state.settings.sound = el.checked; save(); },
   'grow-ex': el => { grow.ex = el.value; render(); },
   'body-date': el => { if (isDay(el.value) && el.value <= today()) { bodyDate = el.value; const c = state.body.find(b => b.date === bodyDate); $('#body-kg').value = c ? fmt(c.kg) : ''; $('[data-act="save-body"]').textContent = c ? '更新する' : '記録する'; } },
-  'f-type': el => document.querySelectorAll('[data-for]').forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(el.value); }),
+  'f-type': el => { document.querySelectorAll('[data-for]').forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(el.value); }); INPUT['f-gear'](); },
+  'f-gear': () => { $('#f-smith-row').hidden = $('#f-type').value !== 'weight' || !$('#f-gear').value.startsWith('smith'); },
 };
 document.addEventListener('input', e => {
   const k = e.target.dataset?.in;
