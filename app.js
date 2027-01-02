@@ -2,7 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 6; // sw.js の VERSION と同じ数字にする
+const VERSION = 7; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
@@ -56,6 +56,7 @@ const homeFirst = l => [...l.filter(e => e.home), ...l.filter(e => !e.home)];
 function setHome(ex, on) { // 入れた種目は一番上へ。外した種目は「よく使う」のすぐ下へ
   if (ex.home === on) return;
   ex.home = on;
+  if (on) filter = 'home'; // 別の部位で絞り込んだままだと、入れた種目が記録画面に出ないため
   const rest = state.exercises.filter(e => e !== ex);
   state.exercises = homeFirst([ex, ...rest]);
 }
@@ -216,7 +217,7 @@ const go = h => { if (location.hash === h) render(); else location.hash = h; };
 function viewToday() {
   const logs = logsOn(day), isToday = day === today();
   const sets = logs.reduce((a, l) => a + l.sets.length, 0), vol = logs.reduce((a, l) => a + volume(l), 0), mins = logs.reduce((a, l) => a + l.min, 0);
-  const shown = state.exercises.filter(e => (filter === 'home' ? e.home : e.part === filter) && !logs.some(l => l.ex === e.id));
+  const shown = state.exercises.filter(e => (filter === 'home' ? e.home : e.part === filter && !logs.some(l => l.ex === e.id))); // よく使う種目は、記録した後も隠さない
   const old = state.logs.length >= 20 && (!state.settings.backup || dayNo(today()) - dayNo(state.settings.backup) > 30);
   return `
   <div class="head">
@@ -232,10 +233,10 @@ function viewToday() {
     <div class="list" style="margin-bottom:24px">${logs.map(l => logRow(l, day)).join('')}</div>` : ''}
   <div class="chips" role="group" aria-label="種目の絞り込み">${['home', ...PARTS].map(p => `<button class="chip" data-act="filter" data-p="${p}" aria-pressed="${filter === p}">${p === 'home' ? 'よく使う' : p}</button>`).join('')}</div>
   ${shown.length ? `<div class="list">${shown.map(e => {
-    const p = prevOf(e.id, day);
-    return `<button class="item" data-act="open" data-ex="${e.id}" data-date="${day}">${partTag(e)}<span class="grow"><span class="name">${esc(e.name)}</span>${e.gear ? `<br><span class="sub">${GEARS[e.gear][0]}</span>` : ''}</span>
-      <span class="val num">${p ? `${logText(e, p)}<small>${ago(p.date, day)}</small>` : '<small>記録なし</small>'}</span></button>`;
-  }).join('')}</div>` : `<p class="empty">${filter === 'home' ? '残りの種目はありません。部位を選ぶと、ほかの種目も出ます。' : 'この部位の種目はありません。'}</p>`}
+    const p = prevOf(e.id, day), done = logs.find(l => l.ex === e.id && filled(l));
+    return `<button class="item ${done ? 'done' : ''}" data-act="open" data-ex="${e.id}" data-date="${day}">${partTag(e)}<span class="grow"><span class="name">${esc(e.name)}</span>${e.gear ? `<br><span class="sub">${GEARS[e.gear][0]}</span>` : ''}</span>
+      <span class="val num">${done ? `${logText(e, done)}<small>記録済み</small>` : p ? `${logText(e, p)}<small>${ago(p.date, day)}</small>` : '<small>記録なし</small>'}</span></button>`;
+  }).join('')}</div>` : `<p class="empty">${filter === 'home' ? '「よく使う」の種目はありません。設定の「種目の編集と並べ替え」でチェックすると出ます。' : 'この部位の残りの種目はありません。'}</p>`}
   <button class="btn wide" style="margin-top:14px" data-act="edit-ex" data-ex="new">種目を追加</button>`;
 }
 function logRow(l, date) {
@@ -305,10 +306,10 @@ function viewHistory() {
     const ps = PARTS.filter(p => logsOn(d).some(l => exOf(l.ex).part === p));
     cells += `<button class="num ${days.has(d) ? 'has' : ''} ${d === today() ? 'today' : ''}" data-act="pick" data-d="${d}" aria-pressed="${d === picked}" aria-label="${m}月${i}日 ${ps.join('・') || '記録なし'}">${i}<small>${ps.slice(0, 3).map(p => PART_SHORT[p]).join('')}</small></button>`;
   }
-  return `<div class="head"><h1>${y}年${m}月</h1>
+  return `<div class="head cal-head"><h1>${y}年${m}月 <span class="sub">${days.size}日トレーニング</span></h1>
     <button class="icon-btn" data-act="month" data-n="-1" aria-label="前の月">${ICON.left}</button><button class="icon-btn" data-act="month" data-n="1" aria-label="次の月">${ICON.right}</button></div>
-  <div class="cal">${cells}</div><p class="sub" style="margin-top:10px">この月のトレーニング ${days.size}日</p>
-  <h2>${mdw(picked)}</h2>
+  <div class="cal">${cells}</div>
+  <h2 class="cal-day">${mdw(picked)}</h2>
   ${logs.length ? `<div class="list">${logs.map(l => logRow(l, picked)).join('')}</div>` : '<p class="empty" style="padding:4px 0 12px">記録はありません。</p>'}
   ${picked <= today() ? '<button class="btn wide" style="margin-top:12px" data-act="add-on">この日に記録を追加</button>' : ''}`;
 }
