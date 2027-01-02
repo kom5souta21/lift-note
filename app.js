@@ -2,7 +2,7 @@
 /* ストレングス：記録はすべてこの端末の中（localStorage）に保存する。外部には送らない。 */
 
 const KEY = 'lift-note-v1';
-const VERSION = 8; // sw.js の VERSION と同じ数字にする
+const VERSION = 9; // sw.js の VERSION と同じ数字にする
 const PARTS = ['胸', '背中', '脚', '肩', '腕', '体幹', '有酸素'];
 const PART_SHORT = { 胸: '胸', 背中: '背', 脚: '脚', 肩: '肩', 腕: '腕', 体幹: '幹', 有酸素: '有' };
 const PART_COLOR = { 胸: '#f28b82', 背中: '#6fb1fc', 脚: '#6fd08c', 肩: '#f5a04c', 腕: '#c39bf5', 体幹: '#4fd0c9', 有酸素: '#d3d6da' };
@@ -499,7 +499,7 @@ const TABS = [
   ['history', '履歴', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
   ['growth', '成長', '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'],
   ['body', '体重', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10a5.5 5.5 0 018 0M12 11l1.5-2"/>'],
-  ['life', '生活', '<path d="M19 14.5A7.5 7.5 0 019.5 5a7.5 7.5 0 109.5 9.5z"/>'],
+  ['life', '生活', '<path d="M4 11l8-7 8 7v8a1 1 0 01-1 1H5a1 1 0 01-1-1zM10 20v-6h4v6"/>'],
   ['settings', '設定', '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'],
 ];
 const PARENT = { ex: '', exercises: 'settings', edit: 'settings' };
