@@ -6,6 +6,7 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 http.createServer(async (q, s) => {
+  if (q.url === '/index.html') { s.writeHead(308, { location: '/' }).end(); return; } // 公開先（Cloudflare Pages）と同じ転送
   const p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
   if (!p.startsWith(root + path.sep)) { s.writeHead(403).end(); return; }
   try {
